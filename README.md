@@ -16,7 +16,15 @@
 
 </div>
 
-Manual checks for crashed services, DNS or firewall drops, risky file permissions, and runaway processes slow down incident triage. These four self-contained Bash scripts automate routine Linux server checks using standard system binaries with zero package installs.
+Manual checks for crashed systemd services, DNS or firewall drops, risky file permissions, and runaway CPU/memory processes slow down Linux incident triage. These four zero-dependency Bash scripts automate routine server diagnostics and service recovery using standard GNU/Linux utilities.
+
+```text
+$ ./scripts/network/network-check.sh google.com 80
+[1] PING TEST          -> rtt min/avg/max/mdev = 12.3/13.1/14.2/0.8 ms
+[2] DNS RESOLUTION     -> 142.250.190.78
+[3] PORT CHECK (80)    -> Port 80 is LISTENING
+[4] HTTP STATUS        -> HTTP Status: 200
+```
 
 ## What Each Script Does
 
@@ -78,15 +86,16 @@ sudo ALERT_METHOD=slack SLACK_WEBHOOK="https://hooks.slack.com/services/..." ./s
 </details>
 
 <details>
-<summary><b>CI Verification, Design Choices and Known Limitations</b></summary>
+<summary><b>CI Verification, Design Choices, Non-Goals and Setup Gotchas</b></summary>
 
 * **CI Pipeline (`.github/workflows/test.yml`)**: Runs on pushes to `scripts/**` (`main`) and pull requests. Job `lint` runs `shellcheck` on every `.sh` file; job `test` runs `--help` on all four scripts plus `network-check.sh google.com 80` and `process-manager.sh list`.
-* **Design choice (self-contained Bash vs Python)**: Each script runs as a standalone file with no runtime dependencies or shared library imports so operators can copy a single script onto any Linux host. Further architectural notes live in [ARCHITECTURE.md](ARCHITECTURE.md) and [METRICS.md](METRICS.md).
-* **Known limitations**:
-  * `monitor-service.sh` requires `sudo` (`id -u` check exits `1` otherwise), assumes `systemd`, and logs to `/var/log/service-monitor.log`.
-  * `network-check.sh` uses Bash `/dev/tcp` (not POSIX `sh`) and tests `http://` even when checking port `443`.
-  * `setup-permissions.sh` caps `ls`/`stat`/`find` listings (`head -20`, `head -10`, `head -5`) for readability and runs `chmod -R` when `MODE` is provided without `-n`.
-  * CI does not exercise `monitor-service.sh` restarts or `setup-permissions.sh` mutations against live services.
+* **Design choice (self-contained Bash vs. Python)**: Each script runs as a standalone file with no runtime dependencies or shared library imports so operators can copy a single script onto any Linux host. Further rationale lives in [ARCHITECTURE.md](ARCHITECTURE.md) and [METRICS.md](METRICS.md).
+* **Non-Goals**: Not a continuous monitoring daemon, Prometheus metrics exporter, or multi-host configuration manager (run manually over SSH or via `cron`; uses environment variables rather than YAML/TOML configs).
+* **Setup Gotchas & Known Limitations**:
+  * **Windows CRLF line endings**: Cloning with `core.autocrlf=true` can break `#!/bin/bash` shebangs in WSL2/Linux (`$'\r': command not found`); run `sed -i 's/\r$//' scripts/*/*.sh` or `dos2unix` if affected.
+  * **Root & `systemd` assumptions**: `monitor-service.sh` exits `1` without `sudo`, logs to `/var/log/service-monitor.log`, and requires `systemd` (WSL2 instances without `systemd` enabled will skip or fail `systemctl` calls).
+  * **Bash `/dev/tcp` & HTTP probe**: `network-check.sh` requires `bash` (not POSIX `sh`) for `/dev/tcp` and sends an `http://` `curl` request even when probing port `443`.
+  * **Output caps & CI scope**: `setup-permissions.sh` truncates `ls`/`stat`/`find` output (`head -20`, `head -10`, `head -5`) and runs `chmod -R` when `MODE` is passed without `-n`; CI does not test live service restarts or permission mutations.
 
 </details>
 
