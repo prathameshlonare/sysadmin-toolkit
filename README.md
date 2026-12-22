@@ -1,138 +1,116 @@
+<div align="center">
+
 # sysadmin-toolkit
 
-A collection of bash scripts for Linux system administration tasks. Created as part of 100-Day DevOps Learning Journey.
+**Zero-dependency Bash scripts for Linux service recovery, network diagnostics, permission audits, and process triage.**
 
-## Problem Statement
+[![CI](https://github.com/prathameshlonare/sysadmin-toolkit/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/prathameshlonare/sysadmin-toolkit/actions/workflows/test.yml)
+[![Shell](https://img.shields.io/badge/Bash-4.0%2B-4EAA25?style=flat-square&logo=gnubash&logoColor=white)](#quick-start)
+[![Platform](https://img.shields.io/badge/Linux-systemd-64748b?style=flat-square&logo=linux&logoColor=white)](#quick-start)
 
-Server administrators spend **2-4 hours weekly** on repetitive tasks:
-- Checking if critical services are running
-- Diagnosing network connectivity issues
-- Auditing file permissions for security
-- Monitoring which processes consume resources
+<p>
+  <a href="#what-each-script-does">Scripts</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#flags-environment-variables-and-commands">Reference</a>
+</p>
 
-**This toolkit automates the top 4 sysadmin tasks into a production-ready repository.**
+</div>
 
----
-
-## Quick Start
-
-```bash
-# Clone the repo
-git clone https://github.com/yourusername/sysadmin-toolkit.git
-cd sysadmin-toolkit
-
-# Make scripts executable
-chmod +x scripts/**/*.sh
-
-# Check help for any script
-./scripts/system/monitor-service.sh --help
-./scripts/network/network-check.sh --help
-```
-
----
-
-## Production Features
-
-| Feature | Description |
-|---------|-------------|
-| **--help** | All scripts are self-documenting with usage examples |
-| **--dry-run** | Preview changes before applying (destructive scripts) |
-| **Alerting** | Email/Slack notifications on critical failures |
-| **Logging** | Full audit trail with timestamps |
-| **CI/CD** | Shellcheck linting on every push |
-
----
+Manual checks for crashed services, DNS or firewall drops, risky file permissions, and runaway processes slow down incident triage. These four self-contained Bash scripts automate routine Linux server checks using standard system binaries with zero package installs.
 
 ## What Each Script Does
 
-| Script | Problem It Solves | Example |
-|--------|-------------------|---------|
-| **monitor-service.sh** | Services crash silently, no alerts | Auto-restart nginx, get Slack alert |
-| **network-check.sh** | "Is it DNS? Is it the firewall?" | Test connectivity in 30 seconds |
-| **setup-permissions.sh** | Security: SUID, world-writable files | Audit /etc in 2 minutes |
-| **process-manager.sh** | "What's eating my CPU?" | Find top processes instantly |
+| Script | Problem Solved | How It Works | Guide |
+|---|---|---|---|
+| `scripts/system/monitor-service.sh` | Services crash silently without restart or alerts | Checks `systemctl is-active` for listed or all failed units, restarts failed services, logs to `/var/log/service-monitor.log`, and sends email or Slack alerts on restart failure | [Usage](scripts/system/README.md) |
+| `scripts/network/network-check.sh` | Unclear whether an outage is ICMP, DNS, TCP port, or HTTP | Runs `ping -c 4`, `dig`/`nslookup` resolution, Bash `/dev/tcp` port probe (`5s` timeout), and `curl` HTTP status check | [Usage](scripts/network/README.md) |
+| `scripts/filesystem/setup-permissions.sh` | World-writable or SUID/SGID files create privilege risks | Audits `ls`/`stat` metadata, scans for `-perm -002`, `-4000`, and `-2000` files, and optionally applies `chmod -R` (supports `-n/--dry-run`) | [Usage](scripts/filesystem/README.md) |
+| `scripts/process/process-manager.sh` | High CPU/memory processes or failed units need fast triage | Lists top CPU/memory processes, renders process trees, searches by name, inspects systemd services, and sends `SIGTERM` then `SIGKILL` | [Usage](scripts/process/README.md) |
 
----
+## Quick Start
 
-## Documentation
+Prerequisites: Bash `4.0+` on Linux (or WSL2 on Windows) with standard utilities (`systemctl`, `ps`, `ping`, `dig` or `nslookup`, `curl`, `find`, `stat`, and `mail` for email alerts).
 
-| File | Purpose |
-|------|---------|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Problem statement, design decisions, folder structure |
-| [METRICS.md](METRICS.md) | Quantified impact and time savings |
-| [scripts/system/README.md](scripts/system/README.md) | monitor-service.sh usage guide |
-| [scripts/network/README.md](scripts/network/README.md) | network-check.sh usage guide |
-| [scripts/filesystem/README.md](scripts/filesystem/README.md) | setup-permissions.sh usage guide |
-| [scripts/process/README.md](scripts/process/README.md) | process-manager.sh usage guide |
-
-## 📁 Project Structure
-
+```bash
+git clone https://github.com/prathameshlonare/sysadmin-toolkit.git
+cd sysadmin-toolkit
+chmod +x scripts/*/*.sh
 ```
+
+Run read-only checks or `--dry-run` previews first:
+
+```bash
+./scripts/network/network-check.sh google.com 80
+./scripts/process/process-manager.sh list
+./scripts/filesystem/setup-permissions.sh /etc
+sudo ./scripts/system/monitor-service.sh --dry-run nginx
+```
+
+To enable Slack or email notifications on restart failure in `monitor-service.sh`:
+
+```bash
+sudo ALERT_METHOD=slack SLACK_WEBHOOK="https://hooks.slack.com/services/..." ./scripts/system/monitor-service.sh nginx
+```
+
+> [!CAUTION]
+> Passing a `MODE` argument to `setup-permissions.sh` without `-n` runs `chmod -R` recursively, and `process-manager.sh kill <pid>` sends `SIGTERM` followed by `SIGKILL`. Preview with `--dry-run` or inspect PIDs before running mutating commands.
+
+<details id="flags-environment-variables-and-commands">
+<summary><b>Flags, Environment Variables and Commands</b></summary>
+
+### Script Flags & Subcommands
+
+| Script | Flags / Subcommands | Defaults |
+|---|---|---|
+| `monitor-service.sh` | `-h`, `--help`, `-n`, `--dry-run`, `[SERVICE...]` | Checks all `--state=failed` units if no services passed |
+| `network-check.sh` | `-h`, `--help`, `[HOST] [PORT]` | `HOST=google.com`, `PORT=80` |
+| `setup-permissions.sh` | `-h`, `--help`, `-n`, `--dry-run`, `<PATH> [MODE]` | `PATH=.`, audit-only when `MODE` omitted |
+| `process-manager.sh` | `list` (`ps`), `tree`, `search <name>`, `kill <pid>`, `services`, `failed`, `uptime`, `-h`/`--help` | `list` |
+
+### `monitor-service.sh` Environment Variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ALERT_METHOD` | `log` | Alert channel: `log`, `email`, `slack`, or `all` |
+| `ALERT_EMAIL` | `admin@example.com` | Recipient passed to `mail` on `CRITICAL` restart failure |
+| `SLACK_WEBHOOK` | Empty | Incoming webhook URL posted via `curl` when `ALERT_METHOD` is `slack` or `all` |
+
+</details>
+
+<details>
+<summary><b>CI Verification, Design Choices and Known Limitations</b></summary>
+
+* **CI Pipeline (`.github/workflows/test.yml`)**: Runs on pushes to `scripts/**` (`main`) and pull requests. Job `lint` runs `shellcheck` on every `.sh` file; job `test` runs `--help` on all four scripts plus `network-check.sh google.com 80` and `process-manager.sh list`.
+* **Design choice (self-contained Bash vs Python)**: Each script runs as a standalone file with no runtime dependencies or shared library imports so operators can copy a single script onto any Linux host. Further architectural notes live in [ARCHITECTURE.md](ARCHITECTURE.md) and [METRICS.md](METRICS.md).
+* **Known limitations**:
+  * `monitor-service.sh` requires `sudo` (`id -u` check exits `1` otherwise), assumes `systemd`, and logs to `/var/log/service-monitor.log`.
+  * `network-check.sh` uses Bash `/dev/tcp` (not POSIX `sh`) and tests `http://` even when checking port `443`.
+  * `setup-permissions.sh` caps `ls`/`stat`/`find` listings (`head -20`, `head -10`, `head -5`) for readability and runs `chmod -R` when `MODE` is provided without `-n`.
+  * CI does not exercise `monitor-service.sh` restarts or `setup-permissions.sh` mutations against live services.
+
+</details>
+
+<details>
+<summary><b>Repository Structure and Docs</b></summary>
+
+```text
 sysadmin-toolkit/
+├── .github/workflows/test.yml           # ShellCheck lint + CLI smoke tests on main
 ├── scripts/
-│   ├── filesystem/
-│   │   ├── setup-permissions.sh       # Fix file permissions
-│   │   └── README.md                  # [Read this](scripts/filesystem/README.md)
-│   ├── process/
-│   │   ├── process-manager.sh         # Find and kill processes
-│   │   └── README.md                  # [Read this](scripts/process/README.md)
-│   ├── network/
-│   │   ├── network-check.sh           # Test connections and ports
-│   │   └── README.md                  # [Read this](scripts/network/README.md)
-│   └── system/
-│       ├── monitor-service.sh         # Auto-restart failed services
-│       └── README.md                  # [Read this](scripts/system/README.md)
+│   ├── filesystem/setup-permissions.sh  # Permission audit, SUID/SGID check, chmod -R
+│   ├── network/network-check.sh         # Ping, DNS, TCP port, HTTP status probe
+│   ├── process/process-manager.sh       # CPU/MEM lists, tree, search, kill, systemd status
+│   └── system/monitor-service.sh        # systemd restart recovery + log/email/Slack alerts
 ├── docs/
-│   ├── linux-fs-exploration.md        # Linux filesystem notes
-│   └── linux-commands-cheatsheet.md   # Quick command reference
-└── README.md                          # You are here
+│   ├── linux-fs-exploration.md          # Linux FHS directory reference
+│   └── linux-commands-cheatsheet.md     # Essential Linux commands reference
+├── ARCHITECTURE.md                      # Design rationale and security notes
+├── METRICS.md                           # Time-savings estimates and scope coverage
+└── README.md
 ```
 
----
-
-## 🚀 Scripts Overview
-
-Click the links to read detailed documentation for each script:
-
-| Script | What It Does | Link |
-|--------|--------------|------|
-| **setup-permissions.sh** | Check and fix file permissions | [Read →](scripts/filesystem/README.md) |
-| **process-manager.sh** | Find, monitor, and kill processes | [Read →](scripts/process/README.md) |
-| **network-check.sh** | Test network connections and ports | [Read →](scripts/network/README.md) |
-| **monitor-service.sh** | Auto-restart failed services | [Read →](scripts/system/README.md) |
+</details>
 
 ---
 
-## 📚 Documentation
-
-| File | What It Contains | Link |
-|------|------------------|------|
-| **linux-fs-exploration.md** | Linux directory structure guide | [Read →](docs/linux-fs-exploration.md) |
-| **linux-commands-cheatsheet.md** | Quick reference for essential commands | [Read →](docs/linux-commands-cheatsheet.md) |
-
----
-
-## 🎯 Learning Progress
-
-| Day | Topic | File | Status |
-|-----|-------|------|--------|
-| 2 | File System | linux-fs-exploration.md | ✅ |
-| 3 | Linux Commands | linux-commands-cheatsheet.md | ✅ |
-| 4 | Permissions | setup-permissions.sh | ✅ |
-| 5 | Process Mgmt | process-manager.sh | ✅ |
-| 6 | Networking | network-check.sh | ✅ |
-| 6 | Service Monitor | monitor-service.sh | ✅ |
-
----
-
-## 🛠️ Requirements
-
-- Bash 4.0+
-- Linux/macOS (WSL2 for Windows)
-- Standard utils: `ps`, `ss`, `dig`, `curl`, `find`, `stat`
-
----
-
-## 📝 License
-
-Part of 100-Day DevOps Learning Journey by Prathamesh Lonare.
+**Author:** Prathamesh Lonare ([GitHub](https://github.com/prathameshlonare)) · Part of [100-days-of-devops](https://github.com/prathameshlonare/100-days-of-devops) (no `LICENSE` file in repository).
