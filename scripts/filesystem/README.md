@@ -1,113 +1,66 @@
 # setup-permissions.sh
 
-A script to check and fix file permissions on Linux.
+**Audits Linux file permissions, scans for world-writable and SUID/SGID files, and optionally updates modes with `--dry-run` preview support.**
 
----
+Reports current octal permissions, ownership, and risky security bits before applying changes, so operators can inspect targets before running `chmod`.
 
-## What Does This Script Do?
+## What It Checks
 
-When you work with Linux servers, you often see "Permission denied" errors. This happens when files have wrong permissions. This script helps you:
+| Stage | Command / Mechanism | Output |
+|---|---|---|
+| **1. Current permissions** | `ls -la` (capped at `head -20`) | Long listing for target file or directory |
+| **2. Permission breakdown** | `stat -c "%a %U %G"` (with BSD `stat -f` fallback) | Octal mode, owner, and group (directory mode capped at `head -10`) |
+| **3. Security scan** | `find` for `-perm -002`, `-perm -4000`, `-perm -2000` | Up to `5` world-writable, SUID, and SGID files under `PATH` |
+| **4. Mode update** | `chmod -R "$MODE" "$PATH_ARG"` when `[MODE]` is supplied | Applies new mode, or prints `DRY-RUN` preview with `-n` / `--dry-run` |
 
-1. **See** what permissions a file or folder has
-2. **Find** security problems (like files everyone can write to)
-3. **Fix** permissions with one command
-
----
-
-## When Do You Need This?
-
-- After downloading files from the internet
-- When setting up a web server
-- When SSH keys show "Permission denied"
-- When your script won't run
-
----
-
-## How to Use
-
-### Step 1: Make it executable
+## Quick Start
 
 ```bash
-chmod +x setup-permissions.sh
+chmod +x scripts/filesystem/setup-permissions.sh
+
+# Read-only audit (defaults to current directory if PATH omitted)
+./scripts/filesystem/setup-permissions.sh /etc
+
+# Preview a permission change without modifying files
+./scripts/filesystem/setup-permissions.sh -n ./myscript.sh 755
+
+# Apply mode 600 to a private key
+./scripts/filesystem/setup-permissions.sh ~/.ssh/id_rsa 600
 ```
 
-### Step 2: Run it
+> [!CAUTION]
+> Supplying a `[MODE]` argument without `-n` or `--dry-run` runs `chmod -R` recursively on `PATH`. Always run `-n` first when targeting a directory.
 
-**Check permissions of a file:**
-```bash
-./setup-permissions.sh /etc/passwd
-```
+<details>
+<summary><b>Common Octal Modes & Sample Output</b></summary>
 
-**Fix permissions of a script:**
-```bash
-./setup-permissions.sh ./myscript.sh 755
-```
+| Octal | Symbolic | Typical Use |
+|---|---|---|
+| `755` | `rwxr-xr-x` | Scripts and executable binaries |
+| `644` | `rw-r--r--` | Standard config and text files |
+| `600` | `rw-------` | SSH private keys and secrets |
+| `700` | `rwx------` | Private user or `.ssh` directories |
 
-**Fix permissions of a private key:**
-```bash
-./setup-permissions.sh ~/.ssh/id_rsa 600
-```
-
----
-
-## What the Numbers Mean
-
-| Number | Permission | Use For |
-|--------|------------|---------|
-| 755 | rwxr-xr-x | Scripts, executables |
-| 644 | rw-r--r-- | Regular files |
-| 600 | rw------- | Private keys, secrets |
-| 700 | rwx------ | Private folders |
-
----
-
-## What You'll See
-
-**When checking:**
-```
+```text
 [1] CURRENT PERMISSIONS
 -------------------------------------
 -rw-r--r-- 1 user user 4096 Jul 01 10:00 file.txt
 
 [2] PERMISSION BREAKDOWN
 -------------------------------------
+File: file.txt
 Octal: 644
 Owner: user
 Group: user
 ```
 
-**When fixing:**
-```
-[4] FIXING PERMISSIONS
--------------------------------------
-Setting mode 755 on ./script.sh
-Done! New permissions:
--rwxr-xr-x 1 user user 4096 Jul 01 10:00 script.sh
-```
+</details>
 
----
+<details>
+<summary><b>Flags & Known Limitations</b></summary>
 
-## Security Check
+- **Flags:** `-h` / `--help` (usage help), `-n` / `--dry-run` (preview mode without running `chmod -R`).
+- **Arguments:** `[PATH]` (defaults to `.`), `[MODE]` (optional octal or symbolic permission passed to `chmod -R`).
+- **Limitations:** Output lists are truncated (`head -20`, `head -10`, `head -5`) for readability on large trees; `chmod -R` is always recursive when `[MODE]` is provided.
 
-The script also finds dangerous files:
-
-- **World-writable files** — files everyone can change (security risk)
-- **SUID files** — files that run as root (can be dangerous)
-- **SGID files** — files with group privileges
-
----
-
-## Real Example
-
-```bash
-# You just downloaded a script
-./setup-permissions.sh download-script.sh
-# Output: -rw-r--r-- (can't run it)
-
-# Fix it
-./setup-permissions.sh download-script.sh 755
-# Output: -rwxr-xr-x (now you can run it)
-
-# Run it
-./download-script.sh
-```
+</details>

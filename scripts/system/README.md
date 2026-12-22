@@ -1,141 +1,70 @@
 # monitor-service.sh
 
-A service watchdog that automatically restarts failed services.
+**Monitors `systemd` services, automatically restarts failed units, logs activity to `/var/log/service-monitor.log`, and sends optional email or Slack alerts if a restart fails.**
 
----
+Prevents silent daemon downtime on Linux hosts while keeping dry-run previews safe via `-n` / `--dry-run`.
 
-## What Does This Script Do?
+## How It Works
 
-When a service crashes on your server (like nginx or mysql), this script:
+| Stage | Behavior in Code | Notes |
+|---|---|---|
+| **1. Root gate** | Checks `id -u -ne 0` and exits `1` if not root | Required for `systemctl restart` and writing `/var/log/service-monitor.log` |
+| **2. Unit discovery** | Checks positional `[SERVICE...]` arguments, or queries `systemctl list-units --state=failed` if none given | Supports monitoring one unit, multiple units, or all failed units |
+| **3. Recovery & verification** | Runs `systemctl restart "$service"`, sleeps `2s`, and re-checks `systemctl is-active` | Skips `restart` when `-n` / `--dry-run` is passed |
+| **4. Alerting** | Calls `send_alert` with `CRITICAL` only when post-restart status is not `active` | Routes to log only (`default`), `mail`, Slack webhook (`curl`), or `all` |
 
-1. **Detects** that the service has failed
-2. **Restarts** it automatically
-3. **Logs** what happened
-
-Think of it as a bodyguard for your services — it watches and fixes problems.
-
----
-
-## When Do You Need This?
-
-- You have a production server that needs to stay online
-- You want services to auto-restart when they crash
-- You need a log of what services failed and when
-
----
-
-## How to Use
-
-### Step 1: Make it executable
+## Quick Start
 
 ```bash
-chmod +x monitor-service.sh
+chmod +x scripts/system/monitor-service.sh
+
+# Preview recovery for a service without restarting it
+sudo ./scripts/system/monitor-service.sh --dry-run nginx
+
+# Check and restart specific services (log only)
+sudo ./scripts/system/monitor-service.sh nginx sshd
+
+# Check all currently failed systemd units
+sudo ./scripts/system/monitor-service.sh
 ```
 
-### Step 2: Run with sudo (required)
+Enable Slack or email notifications on failed restarts:
 
-**Check all failed services:**
 ```bash
-sudo ./monitor-service.sh
+sudo ALERT_METHOD=slack SLACK_WEBHOOK="https://hooks.slack.com/services/..." ./scripts/system/monitor-service.sh nginx
+sudo ALERT_METHOD=all ALERT_EMAIL="ops@example.org" SLACK_WEBHOOK="https://hooks.slack.com/services/..." ./scripts/system/monitor-service.sh nginx postgresql
 ```
 
-**Check specific services:**
-```bash
-sudo ./monitor-service.sh nginx sshd
-```
+<details>
+<summary><b>Flags, Environment Variables, Cron & Sample Logs</b></summary>
 
-**Check multiple services:**
-```bash
-sudo ./monitor-service.sh nginx docker postgresql redis
-```
+### Flags & Environment Variables
 
----
+| Option / Var | Default | Purpose |
+|---|---|---|
+| `-h`, `--help` | - | Print usage and exit `0` |
+| `-n`, `--dry-run` | `0` (disabled) | Log intended restarts without calling `systemctl restart` |
+| `ALERT_METHOD` | `log` | `log`, `email`, `slack`, or `all` |
+| `ALERT_EMAIL` | `admin@example.com` | Recipient passed to `mail` on `CRITICAL` restart failure |
+| `SLACK_WEBHOOK` | Empty | Webhook URL posted via `curl -X POST` when `ALERT_METHOD` is `slack` or `all` |
 
-## What You'll See
+### Sample Log Output (`/var/log/service-monitor.log`)
 
-**When a service is healthy:**
-```
-2026-07-06 10:00:01 - Service monitor started.
-2026-07-06 10:00:01 - OK: nginx is running.
-2026-07-06 10:00:01 - OK: sshd is running.
-2026-07-06 10:00:01 - Service monitor completed.
-```
-
-**When a service has failed:**
-```
+```text
 2026-07-06 10:00:01 - Service monitor started.
 2026-07-06 10:00:01 - ALERT: nginx is failed. Attempting restart...
 2026-07-06 10:00:04 - OK: nginx restarted successfully.
 2026-07-06 10:00:04 - Service monitor completed.
 ```
 
-**When restart fails:**
-```
-2026-07-06 10:00:01 - ALERT: postgresql is failed. Attempting restart...
-2026-07-06 10:00:04 - CRITICAL: postgresql restart failed. Status: failed
-```
+### Schedule With Root Cron (`crontab -e`)
 
----
-
-## Why Run with Sudo?
-
-This script needs root access because:
-- It reads service status
-- It restarts services
-- It writes to `/var/log/service-monitor.log`
-
----
-
-## Run Automatically with Cron
-
-To check services every 5 minutes:
-
-```bash
-# Open crontab
-crontab -e
-
-# Add this line
-*/5 * * * * /path/to/monitor-service.sh nginx sshd mysql
+```cron
+*/5 * * * * /path/to/sysadmin-toolkit/scripts/system/monitor-service.sh nginx sshd mysql
 ```
 
----
+### Setup Gotchas
+- Requires `systemd` (`systemctl`) and `sudo`; running inside WSL2 without `systemd` enabled or without root exits `1` or finds no active units.
+- Email alerts require a working local `mail` binary/MTA; failures are silenced with `2>/dev/null`.
 
-## Log File
-
-All activity is logged to:
-```
-/var/log/service-monitor.log
-```
-
-**View the log:**
-```bash
-cat /var/log/service-monitor.log
-```
-
-**Watch it in real-time:**
-```bash
-tail -f /var/log/service-monitor.log
-```
-
----
-
-## Common Services to Monitor
-
-| Service | Command |
-|---------|---------|
-| Web server | `sudo ./monitor-service.sh nginx` |
-| Database | `sudo ./monitor-service.sh mysql` |
-| SSH | `sudo ./monitor-service.sh sshd` |
-| Docker | `sudo ./monitor-service.sh docker` |
-| Redis | `sudo ./monitor-service.sh redis` |
-
----
-
-## Troubleshooting
-
-**"Error: Run as root (sudo)"**
-- Add `sudo` before the command
-
-**"Service restart failed"**
-- Check why the service won't start: `sudo systemctl status <service>`
-- Check logs: `sudo journalctl -u <service> -n 50`
+</details>

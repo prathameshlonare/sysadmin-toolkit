@@ -1,156 +1,49 @@
 # process-manager.sh
 
-A tool to find, monitor, and manage running processes on Linux.
+**Inspects CPU/memory usage, process trees, and `systemd` service states, and terminates hung processes with graceful `SIGTERM` fallback to `SIGKILL`.**
 
----
+Consolidates routine `ps`, `pstree`, `systemctl`, and `kill` triage commands behind one CLI interface.
 
-## What Does This Script Do?
+## Subcommands
 
-When a program crashes or your server is slow, you need to find which process is causing the problem. This script helps you:
+| Command | How It Works | Example |
+|---|---|---|
+| `list` / `ps` *(default)* | Runs `ps aux --sort=-%cpu` and `--sort=-%mem` (`head -11`) | `./process-manager.sh list` |
+| `tree` | Runs `ps auxf` with `pstree -p` fallback (`head -30`) | `./process-manager.sh tree` |
+| `search <name>` | Filters `ps aux` output for `<name>` (excluding `grep`) | `./process-manager.sh search nginx` |
+| `kill <PID>` | Prints `ps -p` info, sends `SIGTERM` (`-15`), waits `2s`, sends `SIGKILL` (`-9`) if still alive | `./process-manager.sh kill 1234` |
+| `services` | Lists active running units via `systemctl list-units --state=running` (`head -15`) | `./process-manager.sh services` |
+| `failed` | Runs `systemctl --failed` | `./process-manager.sh failed` |
+| `uptime` | Prints `uptime` load averages and `nproc` core count | `./process-manager.sh uptime` |
 
-1. **Find** which process is using too much CPU or memory
-2. **Search** for a specific process by name
-3. **Kill** stuck or broken processes
-4. **Check** which services are running
-
----
-
-## When Do You Need This?
-
-- Server is slow and you need to find the culprit
-- A process is stuck and won't stop
-- You want to check if a service is running
-- You need to see what's using your server's resources
-
----
-
-## How to Use
-
-### Step 1: Make it executable
+## Quick Start
 
 ```bash
-chmod +x process-manager.sh
-```
+chmod +x scripts/process/process-manager.sh
 
-### Step 2: Run it with a command
-
-**See top processes by CPU:**
-```bash
+# Show top CPU and memory consumers (default action)
 ./process-manager.sh list
-```
 
-**Find a specific process:**
-```bash
+# Search for a running daemon or inspect failed systemd units
 ./process-manager.sh search nginx
+./process-manager.sh failed
 ```
 
-**Kill a process by ID:**
-```bash
-./process-manager.sh kill 1234
-```
+> [!CAUTION]
+> `./process-manager.sh kill <PID>` automatically escalates from `SIGTERM` to `SIGKILL` after `2` seconds if the process has not exited. Verify the PID with `list` or `search` before running `kill`.
 
-**See all running services:**
-```bash
-./process-manager.sh services
-```
+<details>
+<summary><b>Sample Output & Known Limitations</b></summary>
 
----
-
-## All Commands
-
-| Command | What It Does | Example |
-|---------|--------------|---------|
-| `list` | Show top processes by CPU and memory | `./process-manager.sh list` |
-| `tree` | Show process tree (parent → child) | `./process-manager.sh tree` |
-| `search <name>` | Find processes by name | `./process-manager.sh search python` |
-| `kill <PID>` | Stop a process gracefully | `./process-manager.sh kill 1234` |
-| `services` | List all running services | `./process-manager.sh services` |
-| `failed` | Show failed services | `./process-manager.sh failed` |
-| `uptime` | Show how long server has been running | `./process-manager.sh uptime` |
-
----
-
-## What You'll See
-
-**When listing top processes:**
-```
-TOP PROCESSES BY CPU
+```text
+[1] TOP PROCESSES BY CPU
 -------------------------------------
 USER       PID %CPU %MEM COMMAND
 root      1234 15.2  8.5 nginx: worker
 www-data  5678 12.1  6.2 python app.py
-prathamesh 901  2.3  1.1 bash
 ```
 
-**When searching:**
-```
-SEARCHING FOR: nginx
--------------------------------------
-root      1234  0.0  0.1 /usr/sbin/nginx
-www-data  5678 12.1  6.2 nginx: worker process
-```
+- **Flags:** `-h` / `--help` prints usage and exits `0`. Unknown commands exit `1`.
+- **Limitations:** `services` and `failed` print `systemctl not available` on hosts without `systemd` (such as minimal containers or WSL2 without `systemd` enabled). `list` and `tree` truncate output with `head -11` and `head -30`.
 
----
-
-## Common Scenarios
-
-### "My server is slow"
-
-```bash
-# Find what's using CPU
-./process-manager.sh list
-
-# Check the top process
-ps aux --sort=-%cpu | head -5
-```
-
-### "nginx won't start"
-
-```bash
-# Check if nginx is running
-./process-manager.sh search nginx
-
-# Check if port 80 is in use
-ss -tlnp | grep :80
-```
-
-### "I need to restart a service"
-
-```bash
-# Check service status
-./process-manager.sh services
-
-# Restart it
-sudo systemctl restart nginx
-```
-
----
-
-## How to Kill a Process
-
-**Always try graceful kill first:**
-```bash
-./process-manager.sh kill 1234
-```
-
-**If that doesn't work, force kill:**
-```bash
-kill -9 1234
-```
-
-**Kill by name (all matching):**
-```bash
-pkill -9 python
-```
-
----
-
-## Zombie Processes
-
-Zombies are dead processes that haven't been cleaned up. Find them:
-
-```bash
-./process-manager.sh zombies
-```
-
-If you find zombies, their parent process needs to be restarted.
+</details>

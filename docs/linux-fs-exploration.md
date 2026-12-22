@@ -1,111 +1,39 @@
 # Linux File System Exploration
 
-A reference guide to the Linux directory structure. Created on Day 2 of the 100-Day DevOps Journey.
-
----
+Reference map of standard Linux Filesystem Hierarchy (FHS) directories and the diagnostic commands used to inspect them. Part of [sysadmin-toolkit](../README.md).
 
 ## Top-Level Directory Map
 
-Every Linux server follows the same directory layout. Learn this map and you'll never be lost.
+| Directory | Role | Common Inspection Targets |
+|---|---|---|
+| `/etc` | Host-wide configuration files | `/etc/nginx/`, `/etc/ssh/sshd_config`, `/etc/docker/` |
+| `/var` | Variable runtime data and logs | `/var/log/syslog`, `/var/log/auth.log`, `/var/log/service-monitor.log` |
+| `/proc` | Virtual kernel and live process filesystem | `/proc/cpuinfo`, `/proc/meminfo`, `/proc/loadavg`, `/proc/uptime` |
+| `/sys` | Kernel device and hardware attributes | `/sys/class/net/` |
+| `/bin`, `/usr/bin` | User binaries | `ls`, `cp`, `cat`, `grep`, `curl` |
+| `/sbin`, `/usr/sbin` | Administrative system binaries | `iptables`, `reboot`, `fdisk` |
+| `/lib` | Shared libraries and kernel modules | `.so` shared objects |
+| `/boot` | Kernel images and bootloader configs | `vmlinuz`, `grub` |
+| `/dev` | Device nodes | `/dev/sda`, `/dev/null` |
+| `/run` | Volatile runtime state | PID files, systemd sockets |
+| `/home`, `/root` | User and root home directories | `~/.ssh/`, user dotfiles |
+| `/opt` | Optional third-party packages | Vendor binaries |
+| `/tmp` | Temporary scratch space (cleared on reboot) | Transient temp files |
+| `/media`, `/mnt` | Removable and manual mount points | USB drives, temporary mounts |
 
-| Directory | Purpose | Example Files |
-|-----------|---------|---------------|
-| `/bin` | Essential binaries | ls, cp, cat, grep |
-| `/boot` | Kernel files | vmlinuz, grub |
-| `/dev` | Device files | /dev/sda, /dev/null |
-| `/etc` | **Configurations** | nginx.conf, ssh/sshd_config |
-| `/home` | User directories | /home/prathamesh |
-| `/lib` | Shared libraries | .so files |
-| `/media` | Removable media mount | USB drives |
-| `/mnt` | Temporary mount points | Manual mounts |
-| `/opt` | Third-party software | /opt/google/chrome |
-| `/proc` | **Virtual — live system** | cpuinfo, meminfo |
-| `/root` | Root user's home | /root |
-| `/run` | Runtime data | PID files, sockets |
-| `/sbin` | System binaries (admin) | iptables, reboot |
-| `/sys` | Kernel/device info | /sys/class/net/ |
-| `/tmp` | Temporary (cleared on reboot) | scratch files |
-| `/usr` | User programs | /usr/bin, /usr/local |
-| `/var` | **Variable data (logs)** | /var/log/syslog |
-
----
-
-## The 4 Directories You'll Use Most
-
-### 1. `/etc` — Configuration Files
+## Primary Triage Paths
 
 ```bash
-ls -la /etc/nginx/          # Nginx config
-ls -la /etc/ssh/            # SSH config
-ls -la /etc/docker/         # Docker config
-```
+# 1. Inspect service configs (/etc)
+ls -la /etc/nginx/ /etc/ssh/
 
-### 2. `/var/log` — Log Files
+# 2. Tail logs (/var/log)
+tail -f /var/log/syslog
 
-```bash
-ls -la /var/log/            # All logs
-tail -f /var/log/syslog     # Watch system log
-cat /var/log/auth.log       # Login attempts
-```
+# 3. Check live kernel/CPU/memory stats (/proc)
+cat /proc/loadavg && free -h
 
-### 3. `/home` — Your Stuff
-
-```bash
-ls -la ~/                   # Your files
-ls -la ~/.ssh/              # SSH keys
-```
-
-### 4. `/proc` — Live System Info
-
-```bash
-cat /proc/cpuinfo           # CPU details
-cat /proc/meminfo           # Memory usage
-cat /proc/loadavg           # System load
-cat /proc/uptime            # How long running
-```
-
----
-
-## Commands Used
-
-```bash
-ls -la /                    # List all directories
-du -sh /* 2>/dev/null       # Check sizes
-cat /proc/cpuinfo           # CPU info
-cat /proc/meminfo           # Memory info
-file /etc/passwd            # Identify file types
-```
-
----
-
-## Quick Reference
-
-"If I need to find X, I look in Y:"
-
-| Need | Look in |
-|------|---------|
-| Config file | `/etc` |
-| Log file | `/var/log` |
-| User's stuff | `/home` |
-| CPU/memory info | `/proc` |
-| Binary | `/bin` or `/usr/bin` |
-| Temporary files | `/tmp` |
-
----
-
-## Finding Large Files
-
-```bash
-# Find what's using disk
-du -sh /* 2>/dev/null
-
-# Find files larger than 100MB
+# 4. Find disk bottlenecks
+du -sh /* 2>/dev/null | sort -rh | head -10
 find / -type f -size +100M 2>/dev/null
-
-# Find files modified in last 7 days
-find . -mtime -7
 ```
-
----
-
-*Created: Day 2 of 100-Day DevOps Journey*
